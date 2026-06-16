@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>股票智能预测系统 v7</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f5f7fa; color:#333; font-size:13px; }
+  .header { background:linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color:#fff; padding:12px 20px; display:flex; justify-content:space-between; align-items:center; }
+  .header h1 { font-size:18px; font-weight:600; }
+  .header .sub { font-size:11px; color:#a0aec0; margin-left:10px; }
+  .header-actions { display:flex; gap:10px; align-items:center; }
+  .header-actions button, .header-actions label { background:rgba(255,255,255,0.15); border:none; color:#fff; padding:6px 14px; border-radius:4px; cursor:pointer; font-size:12px; transition:all 0.2s; }
+  .header-actions button:hover, .header-actions label:hover { background:rgba(255,255,255,0.25); }
+  .header-actions input[type="file"] { display:none; }
+  .header-actions .status { font-size:11px; color:#68d391; }
+  .header-actions .status.err { color:#fc8181; }
+
+  .main { display:flex; gap:12px; padding:12px; height:calc(100vh - 60px); }
+  .left-column { width:20%; min-width:240px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
+  .center-column { width:55%; display:flex; flex-direction:column; gap:10px; min-width:500px; }
+  .right-column { width:25%; min-width:260px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
+
+  .card { background:#fff; border-radius:6px; padding:8px 10px; box-shadow:0 1px 3px rgba(0,0,0,0.08); }
+  .card-title { font-size:12px; font-weight:600; color:#2d3748; margin-bottom:6px; padding-bottom:4px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; }
+  .card-title .badge { font-size:10px; padding:2px 6px; border-radius:3px; background:#edf2f7; color:#4a5568; font-weight:500; }
+
+  .info-row { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #f7fafc; font-size:11px; }
+  .info-row:last-child { border-bottom:none; }
+  .info-label { color:#718096; }
+  .info-val { font-weight:600; color:#2d3748; font-family: 'SF Mono', monospace; }
+  .info-val.up { color:#e53e3e; }
+  .info-val.down { color:#38a169; }
+
+  .tech-list { display:flex; flex-direction:column; gap:1px; }
+  .tech-row { display:flex; justify-content:space-between; align-items:center; font-size:10px; padding:2px 0; border-bottom:1px dotted #edf2f7; }
+  .tech-row:last-child { border-bottom:none; }
+  .tech-row .t-name { color:#718096; }
+  .tech-row .t-val { font-family:monospace; font-weight:600; color:#2d3748; font-size:11px; }
+  .tech-row .t-val.up { color:#e53e3e; }
+  .tech-row .t-val.down { color:#38a169; }
+
+  .ind-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:3px; }
+
+  .industry-bar-wrap { display:flex; align-items:center; gap:4px; font-size:10px; margin:2px 0; }
+  .industry-bar-wrap .label { width:40px; color:#718096; flex-shrink:0; }
+  .industry-bar { flex:1; height:5px; background:#e2e8f0; border-radius:3px; overflow:hidden; }
+  .industry-bar-inner { height:100%; border-radius:3px; transition:width 0.5s; }
+  .industry-bar-wrap .score { width:24px; text-align:right; font-weight:600; font-family:monospace; }
+
+  .model-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap:2px; }
+  .model-chip { padding:2px 1px; border-radius:2px; font-size:9px; text-align:center; cursor:pointer; background:#f7fafc; border:1px solid #e2e8f0; transition:all 0.2s; position:relative; }
+  .model-chip:hover { background:#edf2f7; }
+  .model-chip.active { background:#1a1a2e; color:#fff; border-color:#1a1a2e; }
+  .model-chip .rmse { font-size:9px; opacity:0.7; }
+
+  .weight-bar { display:flex; align-items:center; gap:4px; font-size:9px; margin:2px 0; }
+  .weight-bar .name { width:70px; color:#4a5568; }
+  .weight-bar .bar { flex:1; height:4px; background:#e2e8f0; border-radius:2px; overflow:hidden; }
+  .weight-bar .bar-inner { height:100%; border-radius:2px; background:#1a1a2e; transition:width 0.5s; }
+  .weight-bar .pct { width:30px; text-align:right; font-weight:600; font-family:monospace; }
+
+  .pred-summary { display:grid; grid-template-columns: repeat(3, 1fr); gap:4px; margin-top:4px; }
+  .pred-box { background:#f7fafc; padding:4px; border-radius:3px; text-align:center; }
+  .pred-box .label { font-size:9px; color:#718096; margin-bottom:2px; }
+  .pred-box .val { font-size:12px; font-weight:700; font-family:monospace; }
+  .pred-box .val.up { color:#e53e3e; }
+  .pred-box .val.down { color:#38a169; }
+
+  .signal-box { margin-top:6px; padding:6px; border-radius:4px; font-size:11px; font-weight:500; text-align:center; }
+  .signal-box.buy { background:#fef2f2; color:#c53030; border:1px solid #fed7d7; }
+  .signal-box.sell { background:#f0fff4; color:#276749; border:1px solid #9ae6b4; }
+  .signal-box.neutral { background:#f7fafc; color:#4a5568; border:1px solid #e2e8f0; }
+
+  .backtest-table { width:100%; border-collapse:collapse; font-size:11px; }
+  .backtest-table th { background:#f7fafc; padding:6px 8px; text-align:left; font-weight:600; color:#4a5568; border-bottom:1px solid #e2e8f0; }
+  .backtest-table td { padding:5px 8px; border-bottom:1px solid #f7fafc; }
+  .backtest-table tr:hover td { background:#f7fafc; }
+  .backtest-table .best { background:#f0fff4; color:#276749; font-weight:600; }
+
+  .chart { width:100%; height:320px; border-radius:6px; }
+  .chart-small { width:100%; height:150px; border-radius:6px; }
+
+  .process-list { font-size:10px; color:#4a5568; line-height:1.6; }
+  .process-list li { margin-left:16px; }
+  .process-list .ok { color:#38a169; }
+  .process-list .warn { color:#dd6b20; }
+
+  .loading { display:flex; align-items:center; justify-content:center; height:200px; color:#718096; font-size:13px; }
+  .loading::after { content:''; width:16px; height:16px; border:2px solid #e2e8f0; border-top-color:#1a1a2e; border-radius:50%; margin-left:8px; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  ::-webkit-scrollbar { width:5px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:#cbd5e0; border-radius:3px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div style="display:flex; align-items:center; gap:14px;">
+    <div style="display:flex; align-items:center; gap:8px; font-size:17px; font-weight:700; color:#fff; letter-spacing:0.5px;">
+      <span style="display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; background:linear-gradient(135deg, #00c6ff, #0072ff); border-radius:6px; font-size:14px; font-weight:800;">α</span>
+      <span>AlphaPred</span>
+    </div>
+    <div style="width:1px; height:18px; background:rgba(255,255,255,0.15);"></div>
+    <div>
+      <span id="stock-name" style="font-size:14px; font-weight:600; color:#fff;">--</span>
+      <span class="sub" id="stock-code" style="font-size:10px; color:#8892b0; margin-left:8px;">v7 · 10模型集成</span>
+    </div>
+  </div>
+  <div class="header-actions">
+    <span class="status" id="data-status">等待加载数据...</span>
+    <input type="text" id="stock-input" placeholder="股票代码" value="688525" style="background:rgba(255,255,255,0.15);border:none;color:#fff;padding:5px 10px;border-radius:4px;font-size:12px;width:90px;outline:none;" onkeydown="if(event.key==='Enter')queryStock()">
+    <button onclick="queryStock()">🔍 查询</button>
+    <label for="file-input">📁 选择JSON</label>
+    <input type="file" id="file-input" accept=".json" onchange="loadFile(event)">
+    <button onclick="loadFromFetch()">🔄 自动加载</button>
+    <button onclick="logout()" style="background:rgba(239,68,68,0.2);" title="退出登录">退出</button>
+  </div>
+</div>
+
+<div class="main" id="main-content">
+  <div class="left-column">
+    <div class="card">
+      <div class="card-title">基本信息 <span class="badge" id="data-time">--</span></div>
+      <div class="info-row"><span class="info-label">最新价</span><span class="info-val" id="latest-close">--</span></div>
+      <div class="info-row"><span class="info-label">涨跌幅</span><span class="info-val" id="latest-change">--</span></div>
+      <div class="info-row"><span class="info-label">成交量</span><span class="info-val" id="latest-volume">--</span></div>
+      <div class="info-row"><span class="info-label">成交额</span><span class="info-val" id="latest-amount">--</span></div>
+      <div class="info-row"><span class="info-label">换手率</span><span class="info-val" id="latest-turnover">--</span></div>
+      <div class="info-row"><span class="info-label">振幅</span><span class="info-val" id="latest-amplitude">--</span></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">技术指标</div>
+      <div class="tech-list" id="tech-list">
+        <div class="tech-row"><span class="t-name">相对强弱 RSI</span><span class="t-val" id="ind-rsi">--</span></div>
+        <div class="tech-row"><span class="t-name">MACD</span><span class="t-val" id="ind-macd">--</span></div>
+        <div class="tech-row"><span class="t-name">KDJ-J</span><span class="t-val" id="ind-j">--</span></div>
+        <div class="tech-row"><span class="t-name">DIF</span><span class="t-val" id="ind-dif">--</span></div>
+        <div class="tech-row"><span class="t-name">MA5</span><span class="t-val" id="ind-ma5">--</span></div>
+        <div class="tech-row"><span class="t-name">MA20</span><span class="t-val" id="ind-ma20">--</span></div>
+        <div class="tech-row"><span class="t-name">MA60</span><span class="t-val" id="ind-ma60">--</span></div>
+        <div class="tech-row"><span class="t-name">MA120</span><span class="t-val" id="ind-ma120">--</span></div>
+        <div class="tech-row"><span class="t-name">布林带</span><span class="t-val" id="ind-bb">--</span></div>
+        <div class="tech-row"><span class="t-name">ATR</span><span class="t-val" id="ind-atr">--</span></div>
+        <div class="tech-row"><span class="t-name">20日波动率</span><span class="t-val" id="ind-vol">--</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">行业景气度 <span class="badge" id="industry-name">--</span></div>
+      <div id="industry-bars"></div>
+    </div>
+  </div>
+
+  <div class="center-column">
+    <div class="card" style="flex:1;">
+      <div class="card-title">K 线与预测走势</div>
+      <div class="loading" id="kline-loading">等待加载数据...</div>
+      <div id="kline-chart" class="chart" style="display:none;"></div>
+    </div>
+    <div class="card" style="margin-top:6px;">
+      <div class="card-title">MACD 指标</div>
+      <div id="macd-chart" class="chart-small"></div>
+    </div>
+  </div>
+
+  <div class="right-column">
+    <div class="card">
+      <div class="card-title">模型选择</div>
+      <div class="model-grid" id="model-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">自适应集成预测</div>
+      <div class="pred-summary" id="pred-summary"></div>
+      <div id="signal-box" class="signal-box neutral">--</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">模型权重</div>
+      <div id="weight-bars"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">预测过程</div>
+      <ul class="process-list" id="process-list">
+        <li>1. 加载后端生成的 predictions.json</li>
+        <li>2. 解析 10 个独立模型的预测结果</li>
+        <li>3. 基于滚动回测误差动态加权</li>
+        <li>4. 贝叶斯集成输出最终预测区间</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="main" style="padding-top:0; height:auto;">
+  <div style="width:100%;">
+    <div class="card">
+      <div class="card-title">回测对比（滚动窗口验证）</div>
+      <div style="overflow-x:auto;">
+        <table class="backtest-table" id="backtest-table">
+          <thead><tr><th>模型</th><th>样本数</th><th>RMSE</th><th>MAE</th><th>MAPE(%)</th><th>方向准确率</th><th>最大回撤</th><th>夏普比率</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let DATA = null;
+let klineChart = null, macdChart = null;
+let activeModel = 'AdaptiveEnsemble';
+let visibleModels = new Set(['AdaptiveEnsemble']); // 默认只显示集成预测
+
+const MODEL_COLORS = {
+  'LinearRegression': '#5470c6',
+  'ExponentialSmoothing': '#91cc75',
+  'ARIMA_110': '#fac858',
+  'KalmanFilter': '#ee6666',
+  'GARCH_EWMA': '#73c0de',
+  'MeanReversion': '#3ba272',
+  'Momentum': '#fc8452',
+  'TreeStump': '#9a60b4',
+  'BaggingEnsemble': '#ea7ccc',
+  'AdaptiveEnsemble': '#e53e3e'
+};
+
+const MODEL_NAMES = {
+  'LinearRegression': '线性回归',
+  'ExponentialSmoothing': '指数平滑',
+  'ARIMA_110': 'ARIMA',
+  'KalmanFilter': '卡尔曼滤波',
+  'GARCH_EWMA': 'GARCH',
+  'MeanReversion': '均值回归',
+  'Momentum': '动量模型',
+  'TreeStump': '回归树桩',
+  'BaggingEnsemble': 'Bagging',
+  'AdaptiveEnsemble': '集成预测'
+};
+
+function queryStock() {
+  const code = document.getElementById('stock-input').value.trim();
+  if (!code) return;
+  
+  document.getElementById('data-status').textContent = '⏳ 正在分析 ' + code + '...';
+  document.getElementById('data-status').className = 'status';
+  
+  const isFileProtocol = location.protocol === 'file:';
+  
+  // 首先尝试加载预生成的 JSON 文件（file:// 和 http:// 都支持）
+  fetch('./predictions_' + code + '.json')
+    .then(r => {
+      // file:// 协议下 status 为 0，但文件实际存在，不能仅靠 r.ok 判断
+      if (r.status !== 0 && !r.ok) throw new Error('file not found');
+      return r.json();
+    })
+    .then(data => {
+      DATA = data;
+      render();
+      document.getElementById('data-status').textContent = '✅ 已加载: ' + code + ' (' + data.name + ')' + (isFileProtocol ? ' [离线模式]' : '');
+      document.getElementById('data-status').className = 'status';
+    })
+    .catch(() => {
+      // JSON 文件不存在，尝试 API 服务器（仅在 http:// 下有效）
+      if (isFileProtocol) {
+        document.getElementById('data-status').textContent = '❌ 未找到 ' + code + ' 预生成数据，请启动服务器或预生成数据';
+        document.getElementById('data-status').className = 'status err';
+        return;
+      }
+      fetch('/api/predict/' + code)
+        .then(r => {
+          if (!r.ok) throw new Error('API ' + r.status);
+          return r.json();
+        })
+        .then(data => {
+          if (data.error) throw new Error(data.error);
+          DATA = data;
+          render();
+          document.getElementById('data-status').textContent = '✅ 实时预测完成: ' + code;
+          document.getElementById('data-status').className = 'status';
+        })
+        .catch(() => {
+          document.getElementById('data-status').textContent = '❌ 未找到 ' + code + ' 数据，请启动服务器或预生成数据';
+          document.getElementById('data-status').className = 'status err';
+        });
+    });
+}
+
+function loadFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      DATA = JSON.parse(e.target.result);
+      render();
+      document.getElementById('data-status').textContent = '✅ 已加载: ' + file.name;
+      document.getElementById('data-status').className = 'status';
+    } catch (err) {
+      document.getElementById('data-status').textContent = '❌ JSON解析失败';
+      document.getElementById('data-status').className = 'status err';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function loadFromFetch() {
+  fetch('./predictions.json')
+    .then(r => r.json())
+    .then(data => {
+      DATA = data;
+      render();
+      document.getElementById('data-status').textContent = '✅ 已自动加载 predictions.json';
+      document.getElementById('data-status').className = 'status';
+    })
+    .catch(err => {
+      document.getElementById('data-status').textContent = '❌ 未找到数据，请输入代码查询或启动服务器';
+      document.getElementById('data-status').className = 'status err';
+    });
+}
+
+function safe(v, digits=2) {
+  if (v === null || v === undefined || isNaN(v)) return '--';
+  return typeof v === 'number' ? v.toFixed(digits) : v;
+}
+
+function render() {
+  if (!DATA) return;
+  document.getElementById('kline-loading').style.display = 'none';
+  document.getElementById('kline-chart').style.display = 'block';
+
+  renderHeader();
+  renderIndicators();
+  renderIndustry();
+  renderKlineChart();
+  renderMACD();
+  renderModelSelector();
+  renderPredictionSummary();
+  renderWeights();
+  renderBacktest();
+}
+
+function renderHeader() {
+  document.getElementById('stock-name').textContent = DATA.name + ' (' + DATA.code + ')';
+  document.getElementById('data-time').textContent = DATA.latest.date;
+  const l = DATA.latest;
+  document.getElementById('latest-close').textContent = safe(l.close);
+  document.getElementById('latest-close').className = 'info-val ' + (l.pctChange >= 0 ? 'up' : 'down');
+  document.getElementById('latest-change').textContent = (l.pctChange >= 0 ? '+' : '') + safe(l.pctChange) + '%';
+  document.getElementById('latest-change').className = 'info-val ' + (l.pctChange >= 0 ? 'up' : 'down');
+  document.getElementById('latest-volume').textContent = (l.volume / 10000).toFixed(1) + '万';
+  document.getElementById('latest-amount').textContent = (l.amount / 100000000).toFixed(2) + '亿';
+  document.getElementById('latest-turnover').textContent = safe(l.turnover) + '%';
+  document.getElementById('latest-amplitude').textContent = safe(l.amplitude) + '%';
+}
+
+function renderIndicators() {
+  const l = DATA.latest;
+  const set = (id, v, cls) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = safe(v);
+    el.className = 't-val ' + (cls || '');
+  };
+  set('ind-rsi', l.RSI, l.RSI > 70 ? 'up' : l.RSI < 30 ? 'down' : '');
+  set('ind-macd', l.MACD, l.MACD > 0 ? 'up' : 'down');
+  set('ind-j', l.J, l.J > 80 ? 'up' : l.J < 20 ? 'down' : '');
+  set('ind-dif', l.DIF);
+  set('ind-ma5', l.MA5);
+  set('ind-ma20', l.MA20);
+  set('ind-ma60', l.MA60);
+  set('ind-ma120', l.MA120);
+  const bb = l.BB_UP && l.BB_LOW ? safe(l.BB_LOW,0) + '-' + safe(l.BB_UP,0) : '--';
+  document.getElementById('ind-bb').textContent = bb;
+  set('ind-atr', l.ATR);
+  const volEl = document.getElementById('ind-vol');
+  if (volEl) {
+    volEl.textContent = l.vol20 ? (l.vol20 * 100).toFixed(1) + '%' : '--';
+  }
+}
+
+function renderIndustry() {
+  const ind = DATA.industry || {name: '未知'};
+  document.getElementById('industry-name').textContent = ind.name;
+
+  const l = DATA.latest;
+  const close = l.close;
+  const ma20 = l.MA20 || close;
+  const ma60 = l.MA60 || close;
+  const rsi = l.RSI || 50;
+  const vol = (l.vol20 || 0.2) * 100;
+  const bbPos = (close - (l.BB_LOW || close)) / ((l.BB_UP || close) - (l.BB_LOW || close) + 1e-9);
+
+  const dims = [
+    { name: '中期趋势', score: Math.min(100, Math.max(0, (close / ma60 - 1) * 100 + 50)), color: '#1a1a2e' },
+    { name: '短期波动', score: Math.min(100, Math.max(0, 100 - vol)), color: '#4a5568' },
+    { name: 'RSI 动量', score: Math.min(100, Math.max(0, rsi)), color: '#718096' },
+    { name: '布林带位置', score: Math.min(100, Math.max(0, bbPos * 100)), color: '#a0aec0' },
+  ];
+
+  const container = document.getElementById('industry-bars');
+  container.innerHTML = dims.map(d => `
+    <div class="industry-bar-wrap">
+      <span class="label">${d.name}</span>
+      <div class="industry-bar"><div class="industry-bar-inner" style="width:${d.score}%; background:${d.color}"></div></div>
+      <span class="score">${d.score.toFixed(0)}</span>
+    </div>
+  `).join('');
+}
+
+function parseKlines() {
+  return DATA.klines.map(line => {
+    const p = line.split(',');
+    return [p[0], parseFloat(p[1]), parseFloat(p[3]), parseFloat(p[4]), parseFloat(p[2]), parseFloat(p[5]), parseFloat(p[6])];
+  });
+}
+
+function generateFutureDates(lastDate, days) {
+  const dates = [];
+  let d = new Date(lastDate.replace(/-/g, '/'));
+  for (let i = 0; i < days; i++) {
+    d.setDate(d.getDate() + 1);
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+    dates.push(d.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
+function renderKlineChart() {
+  const klines = parseKlines();
+  const lastDate = klines[klines.length - 1][0];
+  const futureDates = generateFutureDates(lastDate, 20);
+  const allDates = klines.map(k => k[0]).concat(futureDates);
+  const close = klines[klines.length - 1][4];
+
+  const series = [
+    { name: '日K', type: 'candlestick', data: klines.map(k => [k[1], k[2], k[3], k[4]]), itemStyle: { color: '#e53e3e', color0: '#38a169', borderColor: '#e53e3e', borderColor0: '#38a169' } },
+    { name: 'MA5', type: 'line', data: calculateMA(5, klines), smooth: true, showSymbol: false, lineStyle: { width: 1, opacity: 0.6 } },
+    { name: 'MA20', type: 'line', data: calculateMA(20, klines), smooth: true, showSymbol: false, lineStyle: { width: 1.5, opacity: 0.8 } },
+  ];
+
+  // Add prediction models as line series (only visible ones)
+  Object.keys(DATA.predictions || {}).forEach(key => {
+    if (key === 'AdaptiveEnsemble') return; // rendered separately
+    if (!visibleModels.has(key)) return; // skip hidden models
+    const pred = DATA.predictions[key];
+    if (!pred || !pred.preds) return;
+    const data = new Array(klines.length - 1).fill(null);
+    data.push(close); // start from last close
+    pred.preds.forEach((v, i) => data.push(v));
+    series.push({
+      name: MODEL_NAMES[key] || key,
+      type: 'line',
+      data: data,
+      smooth: true,
+      showSymbol: false,
+      lineStyle: { width: 1, opacity: 0.6, color: MODEL_COLORS[key] || '#999' },
+      z: 10
+    });
+  });
+
+  // AdaptiveEnsemble as bold line with area
+  const ae = DATA.predictions['AdaptiveEnsemble'];
+  if (ae && ae.preds) {
+    const base = new Array(klines.length - 1).fill(null);
+    base.push(close);
+    const predData = base.concat(ae.preds);
+    const upperData = base.concat(ae.upper);
+    const lowerData = base.concat(ae.lower);
+
+    series.push({
+      name: '集成预测',
+      type: 'line',
+      data: predData,
+      smooth: true,
+      showSymbol: false,
+      lineStyle: { width: 3, color: '#e53e3e' },
+      z: 20
+    });
+    series.push({
+      name: '预测区间上沿',
+      type: 'line',
+      data: upperData,
+      smooth: true,
+      showSymbol: false,
+      lineStyle: { width: 1, type: 'dashed', color: '#e53e3e', opacity: 0.5 },
+      z: 5
+    });
+    series.push({
+      name: '预测区间下沿',
+      type: 'line',
+      data: lowerData,
+      smooth: true,
+      showSymbol: false,
+      lineStyle: { width: 1, type: 'dashed', color: '#e53e3e', opacity: 0.5 },
+      z: 5
+    });
+  }
+
+  if (!klineChart) klineChart = echarts.init(document.getElementById('kline-chart'));
+  klineChart.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, textStyle: { fontSize: 11 } },
+    grid: { left: '3%', right: '3%', bottom: '10%', top: '8%', containLabel: true },
+    xAxis: { type: 'category', data: allDates, scale: true, axisLine: { lineStyle: { color: '#888' } }, axisLabel: { fontSize: 10, color: '#666' } },
+    yAxis: { scale: true, splitLine: { show: true, lineStyle: { color: '#eee' } }, axisLabel: { fontSize: 10, color: '#666' } },
+    dataZoom: [{ type: 'inside', start: 70, end: 100 }, { type: 'slider', start: 70, end: 100, bottom: 5 }],
+    legend: { data: series.map(s => s.name), top: 0, textStyle: { fontSize: 10 }, itemWidth: 12, itemHeight: 8 },
+    series: series
+  }, true);
+}
+
+function calculateMA(day, klines) {
+  const result = [];
+  for (let i = 0; i < klines.length; i++) {
+    if (i < day - 1) { result.push('-'); continue; }
+    let sum = 0;
+    for (let j = 0; j < day; j++) sum += klines[i - j][4];
+    result.push((sum / day).toFixed(2));
+  }
+  return result;
+}
+
+function renderMACD() {
+  const klines = parseKlines();
+  const closes = klines.map(k => k[4]);
+  const ema12 = calculateEMA(closes, 12);
+  const ema26 = calculateEMA(closes, 26);
+  const dif = ema12.map((v, i) => v - ema26[i]);
+  const dea = calculateEMA(dif, 9);
+  const macd = dif.map((v, i) => (v - dea[i]) * 2);
+
+  if (!macdChart) macdChart = echarts.init(document.getElementById('macd-chart'));
+  const dates = klines.map(k => k[0]);
+  macdChart.setOption({
+    tooltip: { trigger: 'axis', textStyle: { fontSize: 10 } },
+    grid: { left: '3%', right: '3%', top: '10%', bottom: '5%', containLabel: true },
+    xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: '#888' } }, axisLabel: { fontSize: 9, color: '#666' } },
+    yAxis: { splitLine: { lineStyle: { color: '#eee' } }, axisLabel: { fontSize: 9, color: '#666' } },
+    dataZoom: [{ type: 'inside', start: 70, end: 100 }],
+    legend: { data: ['DIF', 'DEA', 'MACD'], top: 0, textStyle: { fontSize: 9 }, itemWidth: 10, itemHeight: 6 },
+    series: [
+      { name: 'DIF', type: 'line', data: dif.map(v => v.toFixed(2)), smooth: true, showSymbol: false, lineStyle: { width: 1, color: '#5470c6' } },
+      { name: 'DEA', type: 'line', data: dea.map(v => v.toFixed(2)), smooth: true, showSymbol: false, lineStyle: { width: 1, color: '#91cc75' } },
+      { name: 'MACD', type: 'bar', data: macd.map(v => v.toFixed(2)), itemStyle: { color: p => p.value >= 0 ? '#e53e3e' : '#38a169' } }
+    ]
+  }, true);
+}
+
+function calculateEMA(arr, n) {
+  const k = 2 / (n + 1);
+  const ema = [arr[0]];
+  for (let i = 1; i < arr.length; i++) ema.push(arr[i] * k + ema[i-1] * (1 - k));
+  return ema;
+}
+
+function renderModelSelector() {
+  const grid = document.getElementById('model-grid');
+  const bt = DATA.backtests || {};
+  grid.innerHTML = Object.keys(DATA.predictions || {}).map(key => {
+    const b = bt[key];
+    const rmse = b ? b.rmse : (key === 'AdaptiveEnsemble' ? '集成' : '--');
+    const isActive = key === activeModel;
+    const isVisible = visibleModels.has(key);
+    return `<div class="model-chip ${isActive ? 'active' : ''}" style="position:relative;opacity:${isVisible ? 1 : 0.4};" onclick="setModel('${key}')" title="${isVisible ? '点击切换隐藏' : '点击激活显示'}">
+      ${MODEL_NAMES[key] || key}<br><span class="rmse">RMSE:${rmse}</span>
+      ${isVisible ? '<span style="position:absolute;top:2px;right:2px;width:6px;height:6px;border-radius:50%;background:#38a169;"></span>' : ''}
+    </div>`;
+  }).join('');
+}
+
+function setModel(key) {
+  if (activeModel === key) {
+    // toggle visibility
+    if (visibleModels.has(key)) {
+      visibleModels.delete(key);
+    } else {
+      visibleModels.add(key);
+    }
+  } else {
+    activeModel = key;
+    visibleModels.add(key); // auto show when selected
+  }
+  renderModelSelector();
+  renderPredictionSummary();
+  renderKlineChart(); // re-render with visibility
+}
+
+function renderPredictionSummary() {
+  const pred = DATA.predictions[activeModel];
+  if (!pred || !pred.preds) return;
+  const last = DATA.latest.close;
+  const p5 = pred.preds[4] || pred.preds[pred.preds.length - 1];
+  const p20 = pred.preds[pred.preds.length - 1];
+  const chg5 = ((p5 - last) / last * 100);
+  const chg20 = ((p20 - last) / last * 100);
+
+  document.getElementById('pred-summary').innerHTML = `
+    <div class="pred-box"><div class="label">5日预测</div><div class="val ${chg5 >= 0 ? 'up' : 'down'}">${safe(p5)}</div></div>
+    <div class="pred-box"><div class="label">20日预测</div><div class="val ${chg20 >= 0 ? 'up' : 'down'}">${safe(p20)}</div></div>
+    <div class="pred-box"><div class="label">预期涨跌</div><div class="val ${chg20 >= 0 ? 'up' : 'down'}">${chg20 >= 0 ? '+' : ''}${safe(chg20)}%</div></div>
+  `;
+
+  const box = document.getElementById('signal-box');
+  if (chg20 > 5) { box.className = 'signal-box buy'; box.textContent = '看多信号：预测上涨 ' + safe(chg20) + '%'; }
+  else if (chg20 < -5) { box.className = 'signal-box sell'; box.textContent = '看空信号：预测下跌 ' + safe(chg20) + '%'; }
+  else { box.className = 'signal-box neutral'; box.textContent = '中性信号：预期波动 ' + safe(chg20) + '%'; }
+}
+
+function renderWeights() {
+  const ae = DATA.predictions['AdaptiveEnsemble'];
+  const container = document.getElementById('weight-bars');
+  if (!ae || !ae.weights) {
+    container.innerHTML = '<div style="font-size:11px;color:#718096;text-align:center;padding:10px;">选择集成模型以查看权重</div>';
+    return;
+  }
+  const maxW = Math.max(...ae.weights.map(w => w.weight));
+  container.innerHTML = ae.weights.map(w => {
+    const name = MODEL_NAMES[w.key] || w.key;
+    const pct = w.weight;
+    return `<div class="weight-bar">
+      <span class="name">${name}</span>
+      <div class="bar"><div class="bar-inner" style="width:${(pct / maxW * 100)}%"></div></div>
+      <span class="pct">${pct}%</span>
+    </div>`;
+  }).join('');
+}
+
+function renderBacktest() {
+  const tbody = document.querySelector('#backtest-table tbody');
+  const bt = DATA.backtests || {};
+  const items = Object.keys(bt).map(key => ({ key, ...bt[key] }));
+  if (items.length === 0) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#718096;">暂无回测数据</td></tr>'; return; }
+  const bestRMSE = Math.min(...items.map(i => i.rmse));
+
+  tbody.innerHTML = items.map(i => {
+    const isBest = i.rmse === bestRMSE;
+    return `<tr class="${isBest ? 'best' : ''}">
+      <td>${MODEL_NAMES[i.key] || i.key}</td>
+      <td>${i.samples}</td>
+      <td>${safe(i.rmse)}</td>
+      <td>${safe(i.mae)}</td>
+      <td>${safe(i.mape)}</td>
+      <td>${safe(i.dirAcc)}%</td>
+      <td>${safe(i.maxDD, 4)}</td>
+      <td>${safe(i.sharpe)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// Auto-load on start: query default stock automatically
+window.addEventListener('load', () => {
+  // First try to query the default stock from server or cache
+  queryStock();
+});
+
+// Also add a small helper for checking server status
+function checkServerStatus() {
+  fetch('/api/health')
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('data-status').textContent = '服务器已连接';
+      document.getElementById('data-status').className = 'status';
+    })
+    .catch(() => {
+      document.getElementById('data-status').textContent = '本地模式（请启动服务器以实时查询）';
+      document.getElementById('data-status').className = 'status err';
+    });
+}
+
+window.addEventListener('resize', () => {
+  if (klineChart) klineChart.resize();
+  if (macdChart) macdChart.resize();
+});
+
+function logout() {
+  fetch('/api/logout', { method: 'POST' })
+    .then(() => { window.location.href = '/login'; })
+    .catch(() => { window.location.href = '/login'; });
+}
+</script>
+</body>
+</html>

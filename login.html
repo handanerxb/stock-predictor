@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>α AlphaPred — 登录</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0a0a1a;
+    color: #fff;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  /* 粒子背景 */
+  #canvas-bg {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+  /* 登录卡片 */
+  .login-card {
+    position: relative;
+    z-index: 1;
+    width: 380px;
+    padding: 48px 40px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 25px 80px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .logo {
+    text-align: center;
+    margin-bottom: 36px;
+  }
+  .logo .alpha {
+    font-size: 48px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1;
+  }
+  .logo .name {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    margin-top: 8px;
+    color: rgba(255,255,255,0.9);
+  }
+  .logo .tagline {
+    font-size: 11px;
+    color: rgba(255,255,255,0.35);
+    margin-top: 6px;
+    letter-spacing: 1px;
+  }
+  .input-group {
+    margin-bottom: 20px;
+  }
+  .input-group label {
+    display: block;
+    font-size: 11px;
+    color: rgba(255,255,255,0.45);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .input-group input {
+    width: 100%;
+    padding: 14px 16px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    color: #fff;
+    font-size: 14px;
+    outline: none;
+    transition: all 0.3s;
+  }
+  .input-group input:focus {
+    border-color: rgba(96,165,250,0.5);
+    background: rgba(255,255,255,0.06);
+    box-shadow: 0 0 20px rgba(96,165,250,0.1);
+  }
+  .input-group input::placeholder {
+    color: rgba(255,255,255,0.2);
+  }
+  .login-btn {
+    width: 100%;
+    padding: 14px;
+    margin-top: 8px;
+    background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+    letter-spacing: 1px;
+  }
+  .login-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 30px rgba(59,130,246,0.4);
+  }
+  .login-btn:active {
+    transform: translateY(0);
+  }
+  .error-msg {
+    margin-top: 16px;
+    padding: 10px 14px;
+    background: rgba(239,68,68,0.1);
+    border: 1px solid rgba(239,68,68,0.2);
+    border-radius: 8px;
+    color: #f87171;
+    font-size: 12px;
+    text-align: center;
+    display: none;
+  }
+  .error-msg.show { display: block; }
+  .footer {
+    margin-top: 32px;
+    text-align: center;
+    font-size: 10px;
+    color: rgba(255,255,255,0.2);
+    letter-spacing: 0.5px;
+  }
+  /* 加载动画 */
+  .spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-left: 8px;
+    vertical-align: middle;
+    display: none;
+  }
+  .spinner.show { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* 响应式 */
+  @media (max-width: 480px) {
+    .login-card { width: 90%; padding: 36px 28px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas-bg"></canvas>
+
+<div class="login-card">
+  <div class="logo">
+    <div class="alpha">α</div>
+    <div class="name">AlphaPred</div>
+    <div class="tagline">INTELLIGENT EQUITY FORECAST</div>
+  </div>
+  <form id="login-form" onsubmit="return doLogin(event)">
+    <div class="input-group">
+      <label>用户名</label>
+      <input type="text" id="username" placeholder="请输入用户名" autocomplete="username" required>
+    </div>
+    <div class="input-group">
+      <label>密码</label>
+      <input type="password" id="password" placeholder="请输入密码" autocomplete="current-password" required>
+    </div>
+    <button type="submit" class="login-btn" id="login-btn">
+      登 录 <span class="spinner" id="spinner"></span>
+    </button>
+  </form>
+  <div class="error-msg" id="error-msg">用户名或密码错误</div>
+  <div class="footer">α AlphaPred v7.2 &nbsp;·&nbsp; 股票智能预测系统</div>
+</div>
+
+<script>
+// 粒子背景动画
+const canvas = document.getElementById('canvas-bg');
+const ctx = canvas.getContext('2d');
+let w, h, particles = [];
+function resize() {
+  w = canvas.width = window.innerWidth;
+  h = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+class Particle {
+  constructor() {
+    this.x = Math.random() * w;
+    this.y = Math.random() * h;
+    this.vx = (Math.random() - 0.5) * 0.4;
+    this.vy = (Math.random() - 0.5) * 0.4;
+    this.size = Math.random() * 2 + 0.5;
+    this.alpha = Math.random() * 0.5 + 0.1;
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    if (this.x < 0 || this.x > w) this.vx *= -1;
+    if (this.y < 0 || this.y > h) this.vy *= -1;
+  }
+  draw() {
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(96, 165, 250, ${this.alpha})`;
+    ctx.fill();
+  }
+}
+for (let i = 0; i < 60; i++) particles.push(new Particle());
+
+function animate() {
+  ctx.clearRect(0, 0, w, h);
+  // 连线
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < 150) {
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.strokeStyle = `rgba(96, 165, 250, ${0.08 * (1 - dist/150)})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+  }
+  particles.forEach(p => { p.update(); p.draw(); });
+  requestAnimationFrame(animate);
+}
+animate();
+
+// 登录逻辑
+function doLogin(e) {
+  e.preventDefault();
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  const btn = document.getElementById('login-btn');
+  const spinner = document.getElementById('spinner');
+  const error = document.getElementById('error-msg');
+  
+  error.classList.remove('show');
+  spinner.classList.add('show');
+  btn.disabled = true;
+  btn.style.opacity = '0.7';
+  
+  fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  })
+  .then(r => r.json())
+  .then(data => {
+    spinner.classList.remove('show');
+    btn.disabled = false;
+    btn.style.opacity = '1';
+    if (data.success) {
+      window.location.href = '/app';
+    } else {
+      error.textContent = data.error || '用户名或密码错误';
+      error.classList.add('show');
+    }
+  })
+  .catch(() => {
+    spinner.classList.remove('show');
+    btn.disabled = false;
+    btn.style.opacity = '1';
+    error.textContent = '网络错误，请重试';
+    error.classList.add('show');
+  });
+  return false;
+}
+</script>
+</body>
+</html>

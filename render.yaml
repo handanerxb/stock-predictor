@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: stock-predictor
+    runtime: docker
+    plan: free
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: 8080

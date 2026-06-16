@@ -1,0 +1,8 @@
+{
+  "name": "stock-predictor",
+  "version": "1.0.0",
+  "description": "股票智能预测系统 - 云端部署版",
+  "scripts": {
+    "start": "gunicorn -w 2 -b 0.0.0.0:8080 app:app"
+  }
+}
